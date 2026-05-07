@@ -1,0 +1,151 @@
+task.wait(1)
+local TeleportService = game:GetService("TeleportService")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+local PLACE_A = 13775256536
+local PLACE_B = 93712201161812
+local PLACE_C = 131703399727686
+
+local function runPlaceA()
+	while true do
+		if game.PlaceId ~= PLACE_A then break end
+		
+		-- ใช้ pcall ป้องกันสคริปต์พังถ้าเทเลพอร์ตมีปัญหา
+		pcall(function()
+			TeleportService:Teleport(PLACE_B, LocalPlayer)
+		end)
+		
+		task.wait(10) -- เพิ่มเวลาดีเลย์เป็น 10 วิ ป้องกันโดนแบน/เตะจากการสแปมเทเลพอร์ต
+	end
+end
+
+local function runPlaceB()
+	local GuiService = game:GetService("GuiService")
+	local VirtualInputManager = game:GetService("VirtualInputManager")
+
+	local lifts = workspace:WaitForChild("Lifts")
+	local children = lifts:GetChildren()
+	
+	-- เช็คให้ชัวร์ว่ามี Object อยู่จริง ป้องกัน Error
+	local targets = {}
+	if #children >= 16 then table.insert(targets, children[16]) end
+	if lifts:FindFirstChild("ToiletHQ") then table.insert(targets, lifts.ToiletHQ) end
+	if #children >= 12 then table.insert(targets, children[12]) end
+	if #children >= 15 then table.insert(targets, children[15]) end
+
+	local function teleportToModelGround(model)
+		local character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+		local hrp = character:WaitForChild("HumanoidRootPart")
+		local offsetHeight = 3
+
+		if model:IsA("Model") and model.PrimaryPart then
+			local cf, size = model:GetBoundingBox()
+			local groundY = cf.Position.Y - (size.Y / 2)
+			hrp.CFrame = CFrame.new(cf.Position.X, groundY + offsetHeight, cf.Position.Z)
+		elseif model:IsA("BasePart") then
+			local groundY = model.Position.Y - (model.Size.Y / 2)
+			hrp.CFrame = CFrame.new(model.Position.X, groundY + offsetHeight, model.Position.Z)
+		end
+	end
+
+	local function teleportToRandom()
+		if #targets > 0 then
+			local target = targets[math.random(1, #targets)]
+			teleportToModelGround(target)
+		end
+	end
+
+	local function focusAndPressEnter()
+		local gui = LocalPlayer:WaitForChild("PlayerGui")
+		local lobby = gui:WaitForChild("Lobby")
+		local queueFrame = lobby:WaitForChild("QueueFrame")
+
+		-- ใช้ลูปแบบปลอดภัย ป้องกัน Memory รั่วจากการใช้ Recursion
+		while true do
+			local t0 = tick()
+			
+			while not queueFrame.Visible do
+				if tick() - t0 >= 10 then
+					teleportToRandom()
+					task.wait(1)
+					break -- ออกจากลูปย่อยเพื่อเริ่มจับเวลาใหม่
+				end
+				task.wait(0.5) -- หน่วงเวลาลดภาระ CPU
+			end
+
+			if queueFrame.Visible then
+				local startBtn = queueFrame:FindFirstChild("Start")
+				if startBtn then
+					GuiService.SelectedObject = startBtn
+					task.wait(0.1)
+
+					VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Return, false, game)
+					task.wait(0.05)
+					VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Return, false, game)
+					
+					GuiService.SelectedObject = nil
+				end
+				break -- เสร็จสิ้นภารกิจ ให้ออกจากลูปใหญ่
+			end
+		end
+	end
+
+	teleportToRandom()
+	task.wait(0.5)
+	focusAndPressEnter()
+end
+
+local function runPlaceC()
+	local GuiService = game:GetService("GuiService")
+	local VirtualInputManager = game:GetService("VirtualInputManager")
+
+	local function pressEnter()
+		VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Return, false, game)
+		task.wait(0.05)
+		VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Return, false, game)
+	end
+
+	local function autoFlow()
+		local gui = LocalPlayer:WaitForChild("PlayerGui")
+		local match = gui:WaitForChild("Match")
+		local topFrame = match:WaitForChild("TopFrame")
+
+		local skipWave = topFrame:WaitForChild("SkipWave")
+		local autoSkipBtn = topFrame:WaitForChild("AutoSkip"):WaitForChild("OnAndOff")
+
+		while true do
+			if skipWave.Visible then
+				GuiService.SelectedObject = skipWave
+				task.wait(0.1)
+				pressEnter()
+				GuiService.SelectedObject = nil
+				task.wait(1.5) -- หน่วงเวลารอเซิร์ฟเวอร์ตอบสนอง ป้องกันการกดรัวจนภาพกระตุก
+			end
+
+			local currentColor = autoSkipBtn.BackgroundColor3
+
+			if currentColor == Color3.fromRGB(255, 0, 0) then
+				GuiService.SelectedObject = autoSkipBtn
+				task.wait(0.1)
+				pressEnter()
+				GuiService.SelectedObject = nil
+				task.wait(1.5) -- หน่วงเวลารอปุ่มเปลี่ยนสี
+			end
+
+			task.wait(0.5)
+		end
+	end
+
+	task.spawn(autoFlow)
+end
+
+-- Entry Point
+if game.PlaceId == PLACE_A then
+	runPlaceA()
+elseif game.PlaceId == PLACE_B then
+	task.wait(2)
+	runPlaceB()
+elseif game.PlaceId == PLACE_C then
+	runPlaceC()
+end
